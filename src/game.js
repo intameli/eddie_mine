@@ -1105,6 +1105,7 @@ function aim() {
   let nearest = Math.min(3.7, found?.d ?? Infinity)
   targetMob = null
   for (let m of mobs) {
+    if (m.hp <= 0) continue
     let v = m.group.position
     bounds.min.set(v.x - 0.5, v.y, v.z - 0.55)
     bounds.max.set(v.x + 0.5, v.y + (m.kind === 2 ? 2 : 1.4), v.z + 0.55)

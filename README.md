@@ -4,7 +4,9 @@ Sunvale is an open-ended, single-player voxel game. Explore the valley, grow a g
 
 ## Play
 
-Download [dist/index.html](dist/index.html) and open it in a browser with WebGL 2. The whole game runs offline from that one file.
+Play online at [play-sunvale.netlify.app](https://play-sunvale.netlify.app/).
+
+To play offline, download [dist/index.html](dist/index.html) and open it in a browser with WebGL 2. The whole game runs from that one file.
 
 - **Survival** — Gather materials, craft tools, and watch for creatures after dark.
 - **Creative** — Fly, build with unlimited blocks, and hold the sun at your favorite time of day.

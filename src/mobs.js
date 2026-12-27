@@ -3,6 +3,7 @@ import { box, scene, land } from './scene.js'
 import { solid } from './art.js'
 export const mobs = []
 const floor = Math.floor
+const flashDuration = 0.16
 const eyes = new T.MeshBasicMaterial({ color: 0xff5941 })
 export function ground(x, z, y = 79) {
   let a = floor(x),
@@ -12,6 +13,7 @@ export function ground(x, z, y = 79) {
 }
 export function remove(m) {
   scene.remove(m.group)
+  if (m.hitMaterials) for (const mat of m.hitMaterials.values()) mat.dispose()
   mobs.splice(mobs.indexOf(m), 1)
 }
 export function clearMobs() {
@@ -130,14 +132,32 @@ function idle(m, t, near) {
 export function animatePasture(t) {
   for (const m of mobs) idle(m, t, false)
 }
+function tintAnimal(m, strength) {
+  // Box materials are shared across animals. Only copy them on the first hit.
+  if (!m.hitMaterials) {
+    const copies = (m.hitMaterials = new Map())
+    m.group.traverse((part) => {
+      if (!part.isMesh) return
+      const base = part.material
+      if (!copies.has(base)) copies.set(base, base.clone())
+      part.material = copies.get(base)
+    })
+  }
+  for (const [base, mat] of m.hitMaterials) {
+    mat.color.copy(base.color)
+    mat.color.r *= 1 + 0.3 * strength
+    mat.color.g *= 1 - 0.34 * strength
+    mat.color.b *= 1 - 0.34 * strength
+  }
+}
 export function hitMob(m, damage, p, give) {
   m.hp -= damage
-  m.flash = 0.16
+  m.flash = flashDuration
   m.panic = 3
   if (m.hp <= 0) {
-    remove(m)
     p.kills++
     if (m.kind === 2) {
+      remove(m)
       give(45, 2)
     } else {
       give(63, 1)
@@ -170,7 +190,14 @@ export function updateMobs(dt, p, night, hurt, creative, t) {
     }
     m.next -= dt
     m.cd -= dt
-    m.flash -= dt
+    if (m.flash > 0) {
+      m.flash = Math.max(0, m.flash - dt)
+      if (!bad) tintAnimal(m, Math.min(1, (2 * m.flash) / flashDuration))
+    }
+    if (m.hp <= 0) {
+      if (!m.flash) remove(m)
+      continue
+    }
     m.panic -= dt
     if (m.next < 0) {
       m.next = 1 + Math.random() * 4

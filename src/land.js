@@ -2,6 +2,7 @@ import * as T from 'three'
 import { solid, clear, plant, tile, texture } from './art.js'
 export const H = 80,
   SEA = 22
+const canyonTop = 27
 const clamp = (v, l = 0, h = 1) => Math.max(l, Math.min(h, v)),
   smooth = (t) => t * t * (3 - 2 * t),
   lerp = (a, b, t) => a + t * (b - a)
@@ -256,6 +257,12 @@ export class Land {
         for (let y = 25; y <= 28; y++) if (z === -11 || x % 4 !== 0) put(x, y, z, 0)
       }
   }
+  geology(x, z, h) {
+    const cave = this.noise(x / 10, z / 10, 62),
+      vein = this.noise(x / 13, z / 13, 63)
+    const canyon = h > 24 && cave > 0.7 && Math.abs(vein) < 0.29 && Math.hypot(x, z) > 26
+    return { cave, vein, canyon }
+  }
   generate(cx, cz) {
     const k = key(cx, cz)
     if (this.data.has(k)) return this.data.get(k)
@@ -276,8 +283,7 @@ export class Land {
         let surface = sand ? 6 : snow ? 10 : 1
         if (h > 32 && h < 39 && this.noise(x / 6, z / 6, 80) > 0.06) surface = 3
         if (Math.abs(x - 14) < 2 && z >= -16 && z <= -9) surface = 43
-        const cave = this.noise(x / 10, z / 10, 62),
-          vein = this.noise(x / 13, z / 13, 63)
+        const { cave, vein, canyon } = this.geology(x, z, h)
         for (let y = 0; y <= Math.max(h, SEA); y++) {
           let i = 0
           if (y > h) i = 7
@@ -296,18 +302,10 @@ export class Land {
             )
               i = 0
           }
-          if (
-            y > 4 &&
-            h > 24 &&
-            y < 29 &&
-            cave > 0.7 &&
-            Math.abs(vein) < 0.29 &&
-            Math.hypot(x, z) > 26 &&
-            Math.abs(y - 21) < 7
-          )
-            i = 0
+          if (canyon && y >= 15 && y <= canyonTop) i = 0
           set(x, y, z, i)
         }
+        if (!blocks[offset(x, h, z)]) continue
         const r = this.rand(x, z, 23)
         if (surface === 1 && r < 0.29) {
           let q = this.rand(x, z, 24)
@@ -341,6 +339,8 @@ export class Land {
           (z > -10 && z < 22 && x > -12 && x < 16)
         )
           continue
+        // A tree rooted in the next chunk can still spread leaves into this one.
+        if (h <= canyonTop && this.geology(x, z, h).canyon) continue
         let t = this.rand(x, z, 8),
           pine = t < 0.6 || bio === 'Frostwood' || h > 31,
           l = pine ? 6 + ~~(this.rand(x, z, 9) * 5) : 4 + ~~(this.rand(x, z, 9) * 3)
