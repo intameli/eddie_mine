@@ -93,7 +93,7 @@ export const colors = [
 ]
 export const plant = (i) => [24, 25, 26, 27, 31, 32, 36, 37, 42].includes(i)
 export const solid = (i) => i && i !== 7 && !plant(i)
-export const clear = (i) => !solid(i) || i === 14 || i === 40
+export const clear = (i) => !solid(i) || i === 14
 export const items = {
   44: 'Stick',
   45: 'Cinder',
@@ -308,6 +308,27 @@ export const texture = new T.CanvasTexture(atlas)
 texture.colorSpace = T.SRGBColorSpace
 texture.magFilter = T.NearestFilter
 texture.minFilter = T.NearestMipmapLinearFilter
+// Stop at one pixel per tile. Smaller mip levels mix unrelated blocks and holes.
+texture.generateMipmaps = false
+texture.mipmaps.push(atlas)
+for (let size = 128; size >= 16; size /= 2) {
+  const level = canvas(size)
+  level.getContext('2d').drawImage(texture.mipmaps.at(-1), 0, 0, size, size)
+  texture.mipmaps.push(level)
+}
+// For antialiased edges, interpolate inside the visible part of the face.
+// Extrapolating past a thin face can sample a neighboring tile or break the fog.
+export function sampleFaceEdges(shader) {
+  for (const stage of ['vertex', 'fragment']) {
+    for (const attr of ['uv', 'color', 'fog']) {
+      const chunk = attr + '_pars_' + stage
+      shader[stage + 'Shader'] = shader[stage + 'Shader'].replace(
+        '#include <' + chunk + '>',
+        T.ShaderChunk[chunk].replace(/\bvarying\b/g, 'centroid varying'),
+      )
+    }
+  }
+}
 const cache = {}
 export function icon(i) {
   if (cache[i]) return cache[i]

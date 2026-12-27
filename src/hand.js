@@ -1,5 +1,7 @@
 import * as T from 'three'
-import { icon, plant, texture, tile } from './art.js'
+import { icon, plant, texture, tile, sampleFaceEdges } from './art.js'
+
+const isPick = (i) => i >= 50 && i <= 52
 
 // A separate camera keeps the wrist and tools clear of nearby walls.
 export function makeHand(box) {
@@ -22,6 +24,7 @@ export function makeHand(box) {
   box(sleeve, 0xe8975c, 0, -0.006, 0, 0.133, 0.098, 0.139)
   box(sleeve, 0xffb674, -0.047, 0.023, 0.062, 0.055, 0.057, 0.048)
   const blockMaterial = new T.MeshLambertMaterial({ map: texture, alphaTest: 0.4 })
+  blockMaterial.onBeforeCompile = sampleFaceEdges
   const models = new Map()
   function model(i) {
     let g = new T.Group()
@@ -51,19 +54,25 @@ export function makeHand(box) {
             ? [0xffda99, 0xef8149, 0x993e2a]
             : [0xe4e9ed, 0x9c9da8, 0x4b4558]
       const sword = i === 55 || i === 56
-      part(0x75422d, 0, sword ? 0.01 : 0.09, 0.043, sword ? 0.185 : 0.33, 0.044)
-      part(0xc37a3e, -0.011, sword ? 0.01 : 0.09, 0.018, sword ? 0.185 : 0.33, 0.003, 0.023)
+      // End the shaft inside the palm so the butt can't poke through the wrist.
+      const length = sword ? 0.105 : i === 44 ? 0.255 : 0.225
+      part(0x75422d, 0, length / 2, 0.043, length, 0.044)
+      part(0xc37a3e, -0.011, length / 2, 0.018, length - 0.002, 0.003, 0.023)
       if (i !== 44) {
         part(0x502838, 0, 0.067, 0.051, 0.061, 0.051)
         part(0xf2ad52, 0, 0.091, 0.053, 0.012, 0.053)
       }
-      if (i >= 50 && i <= 52) {
+      if (isPick(i)) {
+        g.scale.setScalar(1.38)
         for (let j = -3; j <= 3; j++) {
           const height = 0.224 - [0, 0.003, 0.021, 0.052][Math.abs(j)]
-          const w = Math.abs(j) === 3 ? 0.028 : 0.041
-          part(shadow, j * 0.04, height - 0.023, w, 0.037, 0.057)
-          part(metal, j * 0.04, height, w, 0.034, 0.06)
-          part(edge, j * 0.04, height + 0.02, w, 0.009, 0.06)
+          // Join the narrow tips flush to the next step, with no overlapping bands.
+          const tip = Math.abs(j) === 3
+          const x = tip ? Math.sign(j) * 0.115 : j * 0.04
+          const w = tip ? 0.03 : 0.04
+          part(shadow, x, height - 0.03, w, 0.026, 0.057)
+          part(metal, x, height, w, 0.034, 0.06)
+          part(edge, x, height + 0.0215, w, 0.009, 0.06)
         }
         part(shadow, 0, 0.218, 0.061, 0.074, 0.073)
         part(0xf0af54, 0, 0.22, 0.035, 0.035, 0.004, 0.038)
@@ -71,9 +80,9 @@ export function makeHand(box) {
         part(metal, 0, 0.21, 0.064, 0.23, 0.027)
         part(edge, -0.025, 0.215, 0.015, 0.219, 0.033)
         part(shadow, 0.026, 0.211, 0.012, 0.23, 0.03)
-        part(metal, 0, 0.335, 0.036, 0.022, 0.027)
+        part(metal, 0, 0.336, 0.036, 0.022, 0.027)
         part(edge, 0, 0.351, 0.015, 0.014, 0.025)
-        part(0x783c2e, 0, 0.094, 0.169, 0.028, 0.051)
+        part(0x783c2e, 0, 0.094, 0.169, 0.028, 0.055)
         part(0xffb940, 0, 0.109, 0.164, 0.015, 0.046)
       } else if (i === 53 || i === 54) {
         part(shadow, 0, 0.223, 0.126, 0.075, 0.067)
@@ -86,6 +95,7 @@ export function makeHand(box) {
         part(edge, 0, 0.368, 0.097, 0.016, 0.032)
       }
       g.rotation.set(0.08, -0.42, -0.24)
+      g.position.z = -0.035
     } else {
       const map = new T.TextureLoader().load(icon(i))
       map.colorSpace = T.SRGBColorSpace
@@ -112,8 +122,10 @@ export function makeHand(box) {
     }
     lift *= Math.exp(-dt * 17)
     const compact = touch && aspect < 1
-    const scale = compact ? 0.41 : Math.min(1, Math.max(0.5, aspect * 0.76))
-    const reach = Math.min(0.29, aspect * 0.28)
+    const pick = isPick(item)
+    const scale = compact ? Math.min(0.41, aspect) : Math.min(1, aspect * 0.76)
+    const inset = touch && aspect > 1.6 ? 0.4 : pick ? 0.3 : 0.235
+    const reach = pick ? Math.min(0.235, aspect * 0.2) : Math.min(0.29, aspect * 0.28)
     const lit = item === 15 || item === 34
     sky.intensity = lit ? 2.15 : 0.76 + 1.09 * light
     sun.intensity = lit ? 2.3 : 0.48 + 1.9 * light
@@ -130,7 +142,7 @@ export function makeHand(box) {
       : 0
     wrist.scale.setScalar(scale)
     wrist.position.set(
-      aspect * 0.5 - (touch && aspect > 1.6 ? 0.4 : 0.235) * scale - swing * reach + sway,
+      aspect * 0.5 - inset * scale - swing * reach + sway * scale,
       -0.5 +
         scale *
           ((compact ? 0.245 : aspect < 1 ? 0.31 : 0.136) +

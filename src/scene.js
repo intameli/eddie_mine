@@ -92,7 +92,8 @@ export function box(parent, color, x, y, z, w, h, d, shade = true) {
   return mesh
 }
 const sails = new T.Group()
-sails.position.set(14.5, 37, -14.2)
+// The front roof overhang ends at z = -14. Keep the entire rotor in front of it.
+sails.position.set(14.5, 37, -13.6)
 scene.add(sails)
 for (let a = 0; a < 4; a++) {
   const blade = new T.Group()

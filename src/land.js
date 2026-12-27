@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { solid, clear, plant, tile, texture } from './art.js'
+import { solid, clear, plant, tile, texture, sampleFaceEdges } from './art.js'
 export const H = 80,
   SEA = 22
 const canyonTop = 27
@@ -48,6 +48,7 @@ export class Land {
     this.sunlight = { value: 1 }
     this.mat = new T.MeshLambertMaterial({ map: texture, vertexColors: true, alphaTest: 0.4 })
     this.mat.onBeforeCompile = (s) => {
+      sampleFaceEdges(s)
       s.uniforms.clock = this.wave
       s.uniforms.lamp = this.lamp
       s.uniforms.sunlight = this.sunlight
@@ -59,8 +60,9 @@ export class Land {
           `#include <begin_vertex>
           vGlow=glow;
           if (wind>0.) {
-            float gust=sin(.74*position.x+.43*position.z+clock*1.65)+.36*sin(3.13*clock+position.z);
-            transformed.xz+=vec2(.065,.024)*wind*breeze*gust;
+            vec2 cell=floor(position.xz);
+            float gust=sin(.74*cell.x+.43*cell.y+clock*1.65)+.36*sin(3.13*clock+cell.y);
+            transformed.xz=clamp(position.xz+vec2(.065,.024)*wind*breeze*gust,cell+.01,cell+.99);
           }`,
         )
       s.fragmentShader =
@@ -80,17 +82,24 @@ export class Land {
       transparent: true,
       opacity: 0.72,
       depthWrite: false,
+      // A glass pane and the water behind it can share a face.
+      polygonOffset: true,
+      polygonOffsetUnits: 1,
       side: T.DoubleSide,
       vertexColors: true,
     })
     this.water.onBeforeCompile = (s) => {
+      sampleFaceEdges(s)
       s.uniforms.clock = this.wave
       s.uniforms.sunlight = this.sunlight
       s.vertexShader =
         'uniform float clock; varying vec3 wpos;\n' +
         s.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\nwpos=position; transformed.y+=0.044*sin(position.x*1.2+clock)*cos(position.z*.92+clock*.8);',
+          `#include <begin_vertex>
+          wpos=position;
+          if (fract(position.y) > .5)
+            transformed.y+=0.044*sin(position.x*1.2+clock)*cos(position.z*.92+clock*.8);`,
         )
       s.fragmentShader =
         'uniform float clock,sunlight; varying vec3 wpos;\n' +
@@ -461,7 +470,8 @@ export class Land {
           const face = log || station ? this.facing[[X, y, Z].join(',')] : undefined
           const shade = 0.95 + variation * 0.09
           const grassy = i === 1 || herb || i === 5 || i === 23 || i === 38
-          const height = i === 24 ? 0.62 + variation * 0.61 : i === 32 ? 1 : 0.79 + variation * 0.26
+          let height = i === 24 ? 0.62 + variation * 0.61 : i === 32 ? 1 : 0.79 + variation * 0.26
+          if (herb && solid(at(x, y + 1, z))) height = Math.min(height, 0.99)
           for (let d = 0; d < (herb ? 4 : 6); d++) {
             let [a, b, c] = dirs[d],
               nx = x + a,
@@ -497,16 +507,26 @@ export class Land {
                 pz = Z + 0.5 + (c + uz + vz) * 0.5,
                 ao = 0
               if (herb) {
-                let s = (m === 0 || m === 3 ? -0.47 : 0.47) * (d % 2 ? -1 : 1)
+                let s = (m === 0 || m === 3 ? -0.41 : 0.41) * (d % 2 ? -1 : 1)
                 px = X + 0.5 + s
                 pz = Z + 0.5 + (d < 2 ? s : -s)
                 py = y + (m > 1 ? height : 0)
-                px += 0.19 * (variation - 0.5)
+                px += 0.16 * (variation - 0.5)
                 pz += 0.16 * (this.rand(X, Z, 26) - 0.5)
                 a = c = 0
                 b = 1
               } else if (water) {
-                if (py > y && at(x, y + 1, z) !== 7) py -= 0.14
+                // Only exposed corners bob. Keep vertices at water steps joined.
+                const otherX = x + a + ux + vx
+                const otherZ = z + c + uz + vz
+                if (
+                  py > y &&
+                  at(x, y + 1, z) !== 7 &&
+                  at(otherX, y + 1, z) !== 7 &&
+                  at(x, y + 1, otherZ) !== 7 &&
+                  at(otherX, y + 1, otherZ) !== 7
+                )
+                  py -= 0.14
               } else {
                 let p = occ(nx + ux, ny + uy, nz + uz),
                   q = occ(nx + vx, ny + vy, nz + vz)
@@ -533,6 +553,7 @@ export class Land {
               if (!water) buf.wind.push(herb && m > 1 ? height : 0)
               buf.glow.push(i === 34 || i === 13 ? -glow : glow)
               let corner = (m + rotation) % 4
+              if (herb && d % 2) corner ^= 1
               buf.uv.push(
                 ((t % 16) + (corner === 1 || corner === 2 ? 0.984 : 0.016)) / 16,
                 1 - ((t >> 4) + (corner < 2 ? 0.984 : 0.016)) / 16,
