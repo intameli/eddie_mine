@@ -1,0 +1,23 @@
+{
+  "name": "sunvale",
+  "version": "1.1.0",
+  "description": "A self-contained single-player voxel sandbox",
+  "scripts": {
+    "pretest": "npm run build",
+    "test": "node test.mjs && node progression.mjs",
+    "build": "node build.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "dependencies": {
+    "@fontsource/jersey-10": "6.0.0",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
+  }
+}
